@@ -1,0 +1,127 @@
+body, html {
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    background: #111;
+    height: 100vh;
+    width: 100vw;
+}
+
+#viewer {
+    position: relative;
+    width: 100vw;
+    height: 100vh;
+    overflow: hidden;
+}
+
+img, canvas {
+    position: absolute;
+    user-select: none;
+    transform-origin: center center;
+}
+
+#cropLayer {
+    z-index: 11;
+}
+
+#drawLayer {
+    z-index: 10;
+}
+
+#drawControls {
+    position: fixed;
+    top: 12px;
+    left: 12px;
+    z-index: 50;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px;
+    color: #e8edf2;
+    background: rgba(18, 21, 24, 0.86);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 8px;
+    box-shadow: 0 10px 32px rgba(0, 0, 0, 0.32);
+    backdrop-filter: blur(10px);
+    font: 12px/1.2 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    user-select: none;
+}
+
+#drawControls.hidden {
+    display: none;
+}
+
+#drawControls .tool-buttons {
+    display: flex;
+    gap: 4px;
+}
+
+#drawControls .tool-buttons[hidden] {
+    display: none !important;
+}
+
+#drawControls button {
+    width: 30px;
+    height: 30px;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    color: #d9e1ea;
+    background: #20262d;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 6px;
+    cursor: pointer;
+}
+
+#drawControls button.active {
+    color: #61d394;
+    border-color: rgba(97, 211, 148, 0.72);
+    background: rgba(35, 117, 77, 0.38);
+}
+
+#drawControls [data-role="clear"] {
+    margin-left: 2px;
+    color: #f0a6a6;
+    font-size: 18px;
+}
+
+#drawControls [data-role="clear"]:hover {
+    border-color: rgba(240, 166, 166, 0.72);
+    background: rgba(128, 42, 54, 0.38);
+}
+
+#drawControls label {
+    display: grid;
+    gap: 2px;
+}
+
+#drawControls input[type="range"] {
+    width: 96px;
+    accent-color: #61d394;
+}
+
+#drawControls output {
+    min-width: 42px;
+    color: #9aa6b2;
+    font-variant-numeric: tabular-nums;
+}
+
+#drawControls input[type="number"] {
+    width: 58px;
+    height: 28px;
+    padding: 0 7px;
+    color: #e8edf2;
+    background: #20262d;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 6px;
+}
+
+#drawControls input[type="color"] {
+    width: 34px;
+    height: 28px;
+    padding: 2px;
+    background: #20262d;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 6px;
+    cursor: pointer;
+}

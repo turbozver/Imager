@@ -1,0 +1,38 @@
+{
+    "name": "Imager",
+    "description": "Enhanced image viewer with zoom, drawing, crop, copy and save tools.",
+    "version": "1.0",
+    "manifest_version": 3,
+    "permissions": ["tabs", "storage", "webNavigation"],
+    "host_permissions": ["<all_urls>"],
+    "icons": {
+        "16": "icons/icon16.png",
+        "32": "icons/icon32.png",
+        "48": "icons/icon48.png",
+        "128": "icons/icon128.png"
+    },
+    "action": {
+        "default_icon": {
+            "16": "icons/icon16.png",
+            "32": "icons/icon32.png",
+            "48": "icons/icon48.png"
+        },
+        "default_popup": "popup.html"
+    },
+    "background": {
+        "service_worker": "background.js"
+    },
+    "content_scripts": [
+        {
+            "run_at": "document_start",
+            "matches": ["<all_urls>"],
+            "js": ["imager_redirect.js"]
+        }
+    ],
+    "web_accessible_resources": [
+        {
+            "resources": ["imager.html"],
+            "matches": ["<all_urls>"]
+        }
+    ]
+}
