@@ -70,10 +70,45 @@ async function loadImage(url) {
     return URL.createObjectURL(blob);
 }
 
-const params = new URLSearchParams(location.search);
-const src = decodeURIComponent(params.get("src"));
+async function loadClipboardImage(id) {
+    const db = await openTransferDatabase();
+    const transfer = await getTransfer(db, id);
+    db.close();
+    if (!transfer?.blob) throw new Error("Clipboard image is no longer available");
+    originalImageBlob = transfer.blob;
+    imageFileName = transfer.name || "clipboard-image.png";
+    return URL.createObjectURL(transfer.blob);
+}
 
-loadImage(src).then(localUrl => {
+function openTransferDatabase() {
+    return new Promise((resolve, reject) => {
+        const request = indexedDB.open("imager-transfers", 1);
+        request.onupgradeneeded = () => {
+            if (!request.result.objectStoreNames.contains("images")) {
+                request.result.createObjectStore("images", { keyPath: "id" });
+            }
+        };
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error || new Error("Unable to open image storage"));
+    });
+}
+
+function getTransfer(db, id) {
+    return new Promise((resolve, reject) => {
+        const transaction = db.transaction("images", "readonly");
+        const request = transaction.objectStore("images").get(id);
+        request.onsuccess = () => resolve(request.result || null);
+        request.onerror = () => reject(request.error || new Error("Unable to load clipboard image"));
+    });
+}
+
+const params = new URLSearchParams(location.search);
+const src = params.get("src") || "";
+const clipboardId = params.get("clipboard") || "";
+
+const initialImage = clipboardId ? loadClipboardImage(clipboardId) : loadImage(src);
+
+initialImage.then(localUrl => {
     img.src = localUrl;
     img.addEventListener("load", () => {
         if (img.naturalWidth > window.innerWidth || img.naturalHeight > window.innerHeight) {
@@ -92,6 +127,9 @@ loadImage(src).then(localUrl => {
         cropRect = { x: 0, y: 0, w: img.naturalWidth, h: img.naturalHeight }
         drawCropOverlay();
     });
+}).catch((error) => {
+    console.error(error);
+    document.title = `Imager - ${error.message}`;
 });
 
 img.draggable = false;
