@@ -7,7 +7,15 @@ const DEFAULT_BINDINGS = {
     imagerShortcutFlipHorizontal: { type: "key", code: "KeyH", key: "h", ctrl: false, shift: false, alt: false, meta: false },
     imagerShortcutFlipVertical: { type: "key", code: "KeyV", key: "v", ctrl: false, shift: false, alt: false, meta: false },
     imagerShortcutCopyOriginal: { type: "key", code: "KeyC", key: "c", ctrl: true, shift: false, alt: false, meta: false },
-    imagerShortcutSaveOriginal: { type: "key", code: "KeyS", key: "s", ctrl: true, shift: false, alt: false, meta: false }
+    imagerShortcutSaveOriginal: { type: "key", code: "KeyS", key: "s", ctrl: true, shift: false, alt: false, meta: false },
+    imagerShortcutUndo: { type: "key", code: "KeyZ", key: "z", ctrl: true, shift: false, alt: false, meta: false },
+    imagerShortcutRedo: { type: "key", code: "KeyZ", key: "z", ctrl: true, shift: true, alt: false, meta: false },
+    imagerShortcutRedoAlt: { type: "key", code: "KeyY", key: "y", ctrl: true, shift: false, alt: false, meta: false },
+    imagerShortcutOpenNewTab: null,
+    imagerShortcutCopyEdited: null,
+    imagerShortcutSaveEdited: null,
+    imagerShortcutCopyLink: null,
+    imagerShortcutClearDrawing: null
 };
 
 const SHORTCUTS = [
@@ -16,7 +24,15 @@ const SHORTCUTS = [
     ["imagerShortcutFlipHorizontal", "Flip horizontal"],
     ["imagerShortcutFlipVertical", "Flip vertical"],
     ["imagerShortcutCopyOriginal", "Copy original"],
-    ["imagerShortcutSaveOriginal", "Save original"]
+    ["imagerShortcutSaveOriginal", "Save original"],
+    ["imagerShortcutUndo", "Undo"],
+    ["imagerShortcutRedo", "Redo"],
+    ["imagerShortcutRedoAlt", "Redo alternative"],
+    ["imagerShortcutOpenNewTab", "Open in new tab"],
+    ["imagerShortcutCopyEdited", "Copy edited image"],
+    ["imagerShortcutSaveEdited", "Save edited image"],
+    ["imagerShortcutCopyLink", "Copy image link"],
+    ["imagerShortcutClearDrawing", "Clear drawing"]
 ];
 
 const fields = [
@@ -223,13 +239,14 @@ function stopCapturingBinding() {
 
 function normalizeBinding(value, fallback) {
     if (value === null) return null;
+    if (!fallback && (!value || typeof value !== "object")) return null;
     if (!value || typeof value !== "object") return { ...fallback };
 
     const type = value.type || (Number.isInteger(value.button) ? "mouse" : "key");
     if (type === "mouse") {
         return {
             type,
-            button: Number.isInteger(value.button) ? value.button : fallback.button,
+            button: Number.isInteger(value.button) ? value.button : fallback?.button,
             ctrl: !!value.ctrl,
             shift: !!value.shift,
             alt: !!value.alt,
@@ -239,8 +256,8 @@ function normalizeBinding(value, fallback) {
 
     return {
         type,
-        code: value.code || fallback.code || "KeyQ",
-        key: value.key || fallback.key || "q",
+        code: value.code || fallback?.code || "KeyQ",
+        key: value.key || fallback?.key || "q",
         ctrl: !!value.ctrl,
         shift: !!value.shift,
         alt: !!value.alt,

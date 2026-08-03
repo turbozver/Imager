@@ -125,3 +125,66 @@ img, canvas {
     border-radius: 6px;
     cursor: pointer;
 }
+
+.imager-context-menu {
+    position: fixed;
+    z-index: 1000;
+    min-width: 220px;
+    padding: 6px;
+    color: #e8edf2;
+    background: rgba(18, 21, 24, 0.94);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 9px;
+    box-shadow: 0 18px 46px rgba(0, 0, 0, 0.42);
+    backdrop-filter: blur(14px);
+    font: 13px/1.2 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    user-select: none;
+}
+
+.imager-context-menu button {
+    width: 100%;
+    height: 32px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 0 9px;
+    color: #dce5ee;
+    background: transparent;
+    border: 0;
+    border-radius: 6px;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.imager-context-menu button:hover {
+    color: #ffffff;
+    background: rgba(97, 211, 148, 0.14);
+}
+
+.imager-context-menu button:disabled {
+    color: #66717d;
+    cursor: default;
+}
+
+.imager-context-menu button:disabled:hover {
+    background: transparent;
+}
+
+.imager-context-menu kbd {
+    min-width: max-content;
+    padding: 2px 5px;
+    color: #8f9ba8;
+    background: rgba(255, 255, 255, 0.07);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    border-radius: 5px;
+    font: 11px/1.1 ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace;
+}
+
+.imager-context-menu hr {
+    height: 1px;
+    margin: 5px 4px;
+    background: rgba(255, 255, 255, 0.09);
+    border: 0;
+}

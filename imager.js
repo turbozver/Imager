@@ -11,7 +11,15 @@ const DEFAULT_SHORTCUT_BINDINGS = {
     imagerShortcutFlipHorizontal: { type: "key", code: "KeyH", key: "h", ctrl: false, shift: false, alt: false, meta: false },
     imagerShortcutFlipVertical: { type: "key", code: "KeyV", key: "v", ctrl: false, shift: false, alt: false, meta: false },
     imagerShortcutCopyOriginal: { type: "key", code: "KeyC", key: "c", ctrl: true, shift: false, alt: false, meta: false },
-    imagerShortcutSaveOriginal: { type: "key", code: "KeyS", key: "s", ctrl: true, shift: false, alt: false, meta: false }
+    imagerShortcutSaveOriginal: { type: "key", code: "KeyS", key: "s", ctrl: true, shift: false, alt: false, meta: false },
+    imagerShortcutUndo: { type: "key", code: "KeyZ", key: "z", ctrl: true, shift: false, alt: false, meta: false },
+    imagerShortcutRedo: { type: "key", code: "KeyZ", key: "z", ctrl: true, shift: true, alt: false, meta: false },
+    imagerShortcutRedoAlt: { type: "key", code: "KeyY", key: "y", ctrl: true, shift: false, alt: false, meta: false },
+    imagerShortcutOpenNewTab: null,
+    imagerShortcutCopyEdited: null,
+    imagerShortcutSaveEdited: null,
+    imagerShortcutCopyLink: null,
+    imagerShortcutClearDrawing: null
 };
 let showDrawControls = false;
 let inputMode = "bindings";
@@ -22,6 +30,9 @@ let shortcutBindings = { ...DEFAULT_SHORTCUT_BINDINGS };
 const activeKeyCodes = new Set();
 let activeDrawTool = null;
 let drawControlsEl = null;
+const DRAW_HISTORY_LIMIT = 50;
+let drawUndoStack = [];
+let drawRedoStack = [];
 
 let originalImageBlob;
 let imageFileName = "image";
@@ -123,6 +134,7 @@ initialImage.then(localUrl => {
 
         drawCanvas.width = cropCanvas.width = img.naturalWidth + 4;
         drawCanvas.height = cropCanvas.height = img.naturalHeight + 4;
+        resetDrawHistory();
 
         cropRect = { x: 0, y: 0, w: img.naturalWidth, h: img.naturalHeight }
         drawCropOverlay();
@@ -154,11 +166,55 @@ function updateTransform() {
 }
 
 function fitToScreen() {
-    const scaleX = window.innerWidth / img.naturalWidth;
-    const scaleY = window.innerHeight / img.naturalHeight;
-    scale = Math.min(scaleX, scaleY);
-    offsetX = (window.innerWidth - img.naturalWidth) / 2;
-    offsetY = (window.innerHeight - img.naturalHeight) / 2;
+    const rect = getFitRect();
+    scale = getFitScale(rect);
+    centerRectInViewport(rect);
+}
+
+function getFitScale(rect = getFitRect()) {
+    const bounds = getRotatedBounds(rect.w, rect.h);
+    return Math.min(window.innerWidth / bounds.width, window.innerHeight / bounds.height);
+}
+
+function getFitRect() {
+    if (!cropRect || !img.naturalWidth || !img.naturalHeight) {
+        return { x: 0, y: 0, w: img.naturalWidth || 1, h: img.naturalHeight || 1 };
+    }
+
+    return getNormalizedCropRect();
+}
+
+function centerRectInViewport(rect) {
+    const imageCenterX = img.naturalWidth / 2;
+    const imageCenterY = img.naturalHeight / 2;
+    const rectCenterX = rect.x + rect.w / 2;
+    const rectCenterY = rect.y + rect.h / 2;
+    const dx = rectCenterX - imageCenterX;
+    const dy = rectCenterY - imageCenterY;
+    const angle = normalizedRotationRadians();
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
+    const rotatedX = dx * cos - dy * sin;
+    const rotatedY = dx * sin + dy * cos;
+
+    offsetX = window.innerWidth / 2 - imageCenterX - rotatedX * scale * flipX;
+    offsetY = window.innerHeight / 2 - imageCenterY - rotatedY * scale * flipY;
+}
+
+function getRotatedBounds(width, height) {
+    const angle = normalizedRotationRadians();
+    const cos = Math.abs(Math.cos(angle));
+    const sin = Math.abs(Math.sin(angle));
+
+    return {
+        width: width * cos + height * sin,
+        height: width * sin + height * cos
+    };
+}
+
+function normalizedRotationRadians() {
+    const normalized = ((rotation % 360) + 360) % 360;
+    return normalized * Math.PI / 180;
 }
 
 window.addEventListener("wheel", e => {
@@ -192,10 +248,12 @@ let lastX, lastY;
 window.addEventListener("mousedown", e => {
     if (e.button !== 0) return;
 
-    const x = e.offsetX, y = e.offsetY;
-    
-    const edge = getCropEdge(x, y);
+    const point = getCanvasPointFromEvent(e);
+    if (!point) return;
+
+    const edge = getCropEdge(point.x, point.y);
     if (edge) {
+        pushDrawHistory();
         draggingEdge = edge;
         cropCanvas.style.cursor = edge.cursor;
         return;
@@ -499,48 +557,49 @@ window.addEventListener("contextmenu", e => {
     
     const menu = document.createElement("div");
     menu.id = "context-menu";
-    menu.style.cssText = `
-        position: fixed;
-        top: ${e.clientY}px;
-        left: ${e.clientX}px;
-        background: #222;
-        border: 1px solid #555;
-        border-radius: 4px;
-        z-index: 1000;
-        min-width: 200px;
-        box-shadow: 0 2px 10px rgba(0,0,0,0.5);
-    `;
+    menu.className = "imager-context-menu";
+    menu.style.left = `${e.clientX}px`;
+    menu.style.top = `${e.clientY}px`;
     
     const items = [
-        { text: "Open in new tab", action: openImageInNewTab },
-        { text: "Copy image (Ctrl+C)", action: copyImageToClipboard },
-        { text: "Save as... (Ctrl+S)", action: downloadImage },
-        { text: "Copy edited image", action: copyEditedImageToClipboard },
-        { text: "Save edited image as...", action: downloadEditedImage },
-        { text: "Copy image link", action: copyImageLinkToClipboard }
+        { text: "Open in new tab", hint: getShortcutHint("imagerShortcutOpenNewTab"), action: openImageInNewTab, disabled: !src },
+        { text: "Copy original", hint: getShortcutHint("imagerShortcutCopyOriginal"), action: copyImageToClipboard },
+        { text: "Save original", hint: getShortcutHint("imagerShortcutSaveOriginal"), action: downloadImage },
+        { type: "separator" },
+        { text: "Copy edited image", hint: getShortcutHint("imagerShortcutCopyEdited"), action: copyEditedImageToClipboard },
+        { text: "Save edited image", hint: getShortcutHint("imagerShortcutSaveEdited"), action: downloadEditedImage },
+        { type: "separator" },
+        { text: "Copy image link", hint: getShortcutHint("imagerShortcutCopyLink"), action: copyImageLinkToClipboard, disabled: !src }
     ];
     
-    items.forEach((item, idx) => {
-        const div = document.createElement("div");
-        div.textContent = item.text;
-        div.style.cssText = `
-            padding: 8px 12px;
-            cursor: pointer;
-            color: #ccc;
-            font-size: 13px;
-            user-select: none;
-            ${idx < items.length - 1 ? 'border-bottom: 1px solid #333;' : ''}
+    items.forEach((item) => {
+        if (item.type === "separator") {
+            menu.appendChild(document.createElement("hr"));
+            return;
+        }
+
+        const button = document.createElement("button");
+        button.type = "button";
+        button.disabled = !!item.disabled;
+        button.innerHTML = `
+            <span>${item.text}</span>
+            ${item.hint ? `<kbd>${item.hint}</kbd>` : ""}
         `;
-        div.addEventListener("mouseenter", () => div.style.background = "#444");
-        div.addEventListener("mouseleave", () => div.style.background = "transparent");
-        div.addEventListener("click", () => {
+        button.addEventListener("click", () => {
+            if (item.disabled) return;
             item.action();
             menu.remove();
         });
-        menu.appendChild(div);
+        menu.appendChild(button);
     });
     
     document.body.appendChild(menu);
+
+    const rect = menu.getBoundingClientRect();
+    const nextLeft = Math.min(e.clientX, window.innerWidth - rect.width - 8);
+    const nextTop = Math.min(e.clientY, window.innerHeight - rect.height - 8);
+    menu.style.left = `${Math.max(8, nextLeft)}px`;
+    menu.style.top = `${Math.max(8, nextTop)}px`;
     
     const closeHandler = (closeEvent) => {
         if (!menu || !menu.contains(closeEvent.target)) {
@@ -554,13 +613,14 @@ window.addEventListener("contextmenu", e => {
 window.addEventListener("dblclick", (e) => {
     if (isDrawControlsEvent(e)) return;
 
-    const scaleX = window.innerWidth / img.naturalWidth;
-    const scaleY = window.innerHeight / img.naturalHeight;
+    const rect = getFitRect();
+    const fitScale = getFitScale(rect);
 
-    if (scale !== Math.min(scaleX, scaleY)) {
+    if (Math.abs(scale - fitScale) > 0.001) {
         fitToScreen();
     } else {
         scale = 1;
+        centerRectInViewport(rect);
     }
     
     updateTransform();
@@ -683,6 +743,7 @@ window.addEventListener("mousedown", (e) => {
 
     preciseDrawing = true;
     preciseLastDrawPoint = point;
+    pushDrawHistory();
     ctx.globalCompositeOperation = drawAction === "erase" ? "destination-out" : "source-over";
     ctx.beginPath();
     ctx.moveTo(point.x, point.y);
@@ -726,20 +787,33 @@ window.addEventListener("mouseup", () => {
 }, true);
 
 function getCanvasPointFromEvent(e) {
-    const rect = cropCanvas.getBoundingClientRect();
-    if (!rect.width || !rect.height) return null;
+    return getTransformedElementPoint(e, cropCanvas, offsetX - 2, offsetY - 2);
+}
 
-    const xRatio = (e.clientX - rect.left) / rect.width;
-    const yRatio = (e.clientY - rect.top) / rect.height;
+function getTransformedElementPoint(e, element, translateX, translateY) {
+    const width = element.width || element.naturalWidth;
+    const height = element.height || element.naturalHeight;
+    if (!width || !height || !scale) return null;
 
-    if (xRatio < 0 || yRatio < 0 || xRatio > 1 || yRatio > 1) {
+    const centerX = width / 2;
+    const centerY = height / 2;
+    const scaleX = scale * flipX;
+    const scaleY = scale * flipY;
+    if (!scaleX || !scaleY) return null;
+
+    const angle = -normalizedRotationRadians();
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
+    const scaledX = (e.clientX - translateX - centerX) / scaleX;
+    const scaledY = (e.clientY - translateY - centerY) / scaleY;
+    const x = scaledX * cos - scaledY * sin + centerX;
+    const y = scaledX * sin + scaledY * cos + centerY;
+
+    if (x < 0 || y < 0 || x > width || y > height) {
         return null;
     }
 
-    return {
-        x: xRatio * cropCanvas.width,
-        y: yRatio * cropCanvas.height
-    };
+    return { x, y };
 }
 
 function isCropEdgeEvent(e) {
@@ -808,6 +882,42 @@ function handleShortcutBinding(e) {
         return true;
     }
 
+    if (matchesKeyBinding(e, shortcutBindings.imagerShortcutUndo)) {
+        undoDrawing();
+        return true;
+    }
+
+    if (matchesKeyBinding(e, shortcutBindings.imagerShortcutRedo) ||
+        matchesKeyBinding(e, shortcutBindings.imagerShortcutRedoAlt)) {
+        redoDrawing();
+        return true;
+    }
+
+    if (matchesKeyBinding(e, shortcutBindings.imagerShortcutOpenNewTab)) {
+        openImageInNewTab();
+        return true;
+    }
+
+    if (matchesKeyBinding(e, shortcutBindings.imagerShortcutCopyEdited)) {
+        copyEditedImageToClipboard();
+        return true;
+    }
+
+    if (matchesKeyBinding(e, shortcutBindings.imagerShortcutSaveEdited)) {
+        downloadEditedImage();
+        return true;
+    }
+
+    if (matchesKeyBinding(e, shortcutBindings.imagerShortcutCopyLink)) {
+        copyImageLinkToClipboard();
+        return true;
+    }
+
+    if (matchesKeyBinding(e, shortcutBindings.imagerShortcutClearDrawing)) {
+        clearDrawing();
+        return true;
+    }
+
     return false;
 }
 
@@ -853,13 +963,14 @@ function matchesBinding(e, binding) {
 
 function normalizeBinding(value, fallback) {
     if (value === null) return null;
+    if (!fallback && (!value || typeof value !== "object")) return null;
     if (!value || typeof value !== "object") return { ...fallback };
 
     const type = value.type || (Number.isInteger(value.button) ? "mouse" : "key");
     if (type === "mouse") {
         return {
             type,
-            button: Number.isInteger(value.button) ? value.button : fallback.button,
+            button: Number.isInteger(value.button) ? value.button : fallback?.button,
             ctrl: !!value.ctrl,
             shift: !!value.shift,
             alt: !!value.alt,
@@ -869,8 +980,8 @@ function normalizeBinding(value, fallback) {
 
     return {
         type,
-        code: value.code || fallback.code || "KeyQ",
-        key: value.key || fallback.key || "q",
+        code: value.code || fallback?.code || "KeyQ",
+        key: value.key || fallback?.key || "q",
         ctrl: !!value.ctrl,
         shift: !!value.shift,
         alt: !!value.alt,
@@ -955,7 +1066,90 @@ function createDrawControls() {
 
 function clearDrawing() {
     if (!confirm("Clear drawing?")) return;
+    if (!hasDrawContent()) return;
+    pushDrawHistory();
     ctx.clearRect(0, 0, drawCanvas.width, drawCanvas.height);
+}
+
+function resetDrawHistory() {
+    drawUndoStack = [];
+    drawRedoStack = [];
+}
+
+function pushDrawHistory() {
+    if (!drawCanvas.width || !drawCanvas.height) return;
+    drawUndoStack.push(createHistoryState());
+    if (drawUndoStack.length > DRAW_HISTORY_LIMIT) drawUndoStack.shift();
+    drawRedoStack = [];
+}
+
+function createHistoryState() {
+    return {
+        draw: ctx.getImageData(0, 0, drawCanvas.width, drawCanvas.height),
+        crop: cropRect ? { ...cropRect } : null
+    };
+}
+
+function restoreDrawState(state) {
+    ctx.clearRect(0, 0, drawCanvas.width, drawCanvas.height);
+    ctx.putImageData(state.draw, 0, 0);
+    cropRect = state.crop ? { ...state.crop } : cropRect;
+    if (cropRect) drawCropOverlay();
+    ctx.globalCompositeOperation = "source-over";
+}
+
+function undoDrawing() {
+    if (!drawUndoStack.length) return;
+    drawRedoStack.push(createHistoryState());
+    restoreDrawState(drawUndoStack.pop());
+}
+
+function redoDrawing() {
+    if (!drawRedoStack.length) return;
+    drawUndoStack.push(createHistoryState());
+    if (drawUndoStack.length > DRAW_HISTORY_LIMIT) drawUndoStack.shift();
+    restoreDrawState(drawRedoStack.pop());
+}
+
+function hasDrawContent() {
+    const data = ctx.getImageData(0, 0, drawCanvas.width, drawCanvas.height).data;
+    for (let i = 3; i < data.length; i += 4) {
+        if (data[i]) return true;
+    }
+    return false;
+}
+
+function getShortcutHint(name) {
+    return formatBinding(shortcutBindings[name]);
+}
+
+function formatBinding(binding) {
+    if (!binding) return "";
+
+    const parts = [];
+    if (binding.ctrl) parts.push("Ctrl");
+    if (binding.shift) parts.push("Shift");
+    if (binding.alt) parts.push("Alt");
+    if (binding.meta) parts.push("Meta");
+    parts.push(binding.type === "mouse" ? getMouseButtonName(binding.button) : getKeyName(binding));
+    return parts.join("+");
+}
+
+function getMouseButtonName(button) {
+    switch (button) {
+        case 0: return "LMB";
+        case 1: return "MMB";
+        case 2: return "RMB";
+        case 3: return "Mouse 4";
+        case 4: return "Mouse 5";
+        default: return `Mouse ${button}`;
+    }
+}
+
+function getKeyName(binding) {
+    if (binding.code?.startsWith("Key")) return binding.code.slice(3).toUpperCase();
+    if (binding.code?.startsWith("Digit")) return binding.code.slice(5);
+    return binding.key?.length === 1 ? binding.key.toUpperCase() : binding.key || binding.code;
 }
 
 function normalizeColor(color) {
@@ -986,17 +1180,19 @@ function drawCropOverlay() {
 
 window.addEventListener("mouseup", () => draggingEdge = null);
 cropCanvas.addEventListener("mousemove", (e) => {
-    const rect = cropCanvas.getBoundingClientRect();
-    const x = e.offsetX, y = e.offsetY;
+    const point = getCanvasPointFromEvent(e);
 
     if (!draggingEdge) {
-        const edge = getCropEdge(x, y);
+        const edge = point ? getCropEdge(point.x, point.y) : null;
         if (edge)
             cropCanvas.style.cursor = edge.cursor;
         else
             cropCanvas.style.cursor = "auto";
         return;
     }
+
+    if (!point) return;
+    const { x, y } = point;
 
     if (draggingEdge.name === "left") {
         cropRect.w += cropRect.x - x;
